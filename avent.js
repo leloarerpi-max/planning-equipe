@@ -93,7 +93,7 @@
   function saveStrike(s){ ls.set(LS_STRIKE, JSON.stringify(Array.from(s))); }
 
   let votes = {};   // { prénom: {suspect, at} }
-  let open = ls.get(LS_OPEN, '0') === '1';
+  let open = ls.get(LS_OPEN, '1') === '1';
   let panel = null;   // 'carnet' | 'suspects' | 'vote' | 'cles' | null
 
   function readMin(e){ return Math.max(1, Math.round((e.words || 400) / 170)); }
