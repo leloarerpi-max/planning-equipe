@@ -20,6 +20,15 @@ const EXPRESS_ID = '__express__';
 const EXPRESS_NAME = 'Express';
 const EXPRESS_COLOR = '#5A5550';
 
+/* Départs d'équipe : la personne n'apparaît plus (listes, urgences, objectifs) à partir de la date indiquée.
+   Les jours d'avant restent intacts. Pour un autre départ, ajouter une ligne : 'Prénom': 'AAAA-MM-JJ'. */
+const PERSON_LEAVES = { 'Ben': '2026-12-01' };
+function personGone(p, iso){
+  const d = PERSON_LEAVES[p && p.name];
+  return !!d && (iso || currentDate) >= d;
+}
+function activePeople(){ return people.filter(p => !personGone(p)); }
+
 function personColor(personId){
   if(personId === EXPRESS_ID) return EXPRESS_COLOR;
   const idx = people.findIndex(p => p.id === personId);
@@ -599,7 +608,7 @@ function renderFilterOptions(){
   const fp = document.getElementById('filterPerson');
   const current = fp.value;
   fp.innerHTML = '<option value="">Toutes les personnes</option>' +
-    people.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+    activePeople().map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
   if([...fp.options].some(o => o.value === current)) fp.value = current;
 }
 
@@ -635,7 +644,8 @@ function taskRowHtml(t, isGroupStart){
   const helperId = t.personIds[1] || '';
   const helper2Id = t.personIds[2] || '';
   function slotSelect(field, value, excludeIds){
-    const opts = people.filter(p => !excludeIds.includes(p.id));
+    const opts = activePeople().filter(p => !excludeIds.includes(p.id));
+    if(value && !people.some(p => p.id === value && !personGone(p)) && value !== EXPRESS_ID) value = '';   // personne partie : case affichée vide
     if(!excludeIds.includes(EXPRESS_ID)) opts.push({id: EXPRESS_ID, name: EXPRESS_NAME});
     const c = value ? personColor(value) : null;
     const style = c ? `background:${c};color:${textColorFor(c)};` : '';
@@ -647,7 +657,7 @@ function taskRowHtml(t, isGroupStart){
 
   let peopleCells;
   if(t.multiMode){
-    const boxes = people.map(p => {
+    const boxes = activePeople().map(p => {
       const checked = t.personIds.includes(p.id);
       const c = personColor(p.id);
       const style = `background:${c};color:${textColorFor(c)};opacity:${checked?'1':'.5'};`;
@@ -698,7 +708,7 @@ function renderUrgencesPanel(){
   ensureUrgImportButton();
   const urg = dayData.urgences || {};
   let total = 0;
-  const rows = people.map(p => {
+  const rows = activePeople().map(p => {
     const raw = urg[p.id];
     const val = (raw === undefined || raw === null || raw === '') ? '' : raw;
     if(val !== '') total += Number(val) || 0;
@@ -1027,7 +1037,7 @@ function renderSummary(){
   }
 
   const byPerson = {};
-  people.forEach(p => byPerson[p.id] = {id:p.id, name:p.name, assigned:0, done:0, target: targetForPerson(p), color:personColor(p.id)});
+  activePeople().forEach(p => byPerson[p.id] = {id:p.id, name:p.name, assigned:0, done:0, target: targetForPerson(p), color:personColor(p.id)});
   visible.forEach(t => {
     const n = t.personIds.length || 0;
     if(n === 0) return;
@@ -1113,11 +1123,11 @@ function splitShares(total, ids){
 let splitAutoBusy = false;
 function autoSplitIfNeeded(){
   if(splitAutoBusy) return;
-  const pres = people.map(p => p.id).filter(id => splitPresentSet().has(id));
+  const pres = activePeople().map(p => p.id).filter(id => splitPresentSet().has(id));
   if(!pres.length) return;
   const sh = splitShares(splitDayTotal(), pres);
   let diff = false;
-  people.forEach(p => {
+  activePeople().forEach(p => {
     const want = (p.id in sh) ? sh[p.id] : '';
     const cur = targetForPerson(p); const curN = (cur === '' || cur == null) ? '' : Number(cur);
     if(curN !== want) diff = true;
@@ -1125,7 +1135,7 @@ function autoSplitIfNeeded(){
   if(!diff) return;
   splitAutoBusy = true;
   dayData.targets = dayData.targets || {};
-  people.forEach(p => { dayData.targets[p.id] = (p.id in sh) ? sh[p.id] : ''; });
+  activePeople().forEach(p => { dayData.targets[p.id] = (p.id in sh) ? sh[p.id] : ''; });
   renderSummary();
   syncUrgences().finally(() => { splitAutoBusy = false; });
 }
@@ -1144,12 +1154,12 @@ function wireSplitClicks(){
   });
 }
 async function applySplit(){
-  const pres = people.map(p => p.id).filter(id => splitPresentSet().has(id));
+  const pres = activePeople().map(p => p.id).filter(id => splitPresentSet().has(id));
   const total = splitDayTotal();
-  const prev = {}; people.forEach(p => { const v = targetForPerson(p); prev[p.id] = (v === '' || v == null) ? '' : v; });
+  const prev = {}; activePeople().forEach(p => { const v = targetForPerson(p); prev[p.id] = (v === '' || v == null) ? '' : v; });
   const sh = splitShares(total, pres);
   dayData.targets = dayData.targets || {};
-  people.forEach(p => { dayData.targets[p.id] = (p.id in sh) ? sh[p.id] : ''; });
+  activePeople().forEach(p => { dayData.targets[p.id] = (p.id in sh) ? sh[p.id] : ''; });
   renderSummary();
   await syncUrgences();
   showUndoToast('Objectifs répartis', async () => {

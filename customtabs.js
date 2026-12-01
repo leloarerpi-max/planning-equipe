@@ -2086,6 +2086,12 @@ function fmtPhoneDate(iso){
   const wd = ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'][d.getDay()];
   return { wd, ddmm: String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0') };
 }
+/* Départs d'équipe (même liste que dans planning.js) : voir PERSON_LEAVES. */
+function phoneGone(name, iso){
+  const L = (typeof PERSON_LEAVES !== 'undefined') ? PERSON_LEAVES : {};
+  const key = Object.keys(L).find(k => k.toLowerCase() === String(name || '').trim().toLowerCase());
+  return !!key && String(iso || '') >= L[key];
+}
 function phoneWeekLabel(iso){
   const d = new Date(iso+'T00:00:00');
   const day = d.getDay() === 0 ? 7 : d.getDay();
@@ -2095,6 +2101,19 @@ function phoneWeekLabel(iso){
 function renderPhonePlanningGrid(){
   const shell = document.getElementById('customTableShell');
   const d = activeCustomTabData;
+  // Mise à jour unique demandée : décembre 2026 sans Charlotte ni Ben (cases vidées une fois pour toutes ;
+  // ensuite on peut les remettre normalement).
+  if(d.shifts && !d.cleanDec26){
+    d.cleanDec26 = true;
+    (d.days || []).forEach(day => {
+      if(!(day.date >= '2026-12-01' && day.date <= '2026-12-31')) return;
+      (d.slots || []).forEach(slot => {
+        const k = day.id + '|' + slot.id, v = String(d.shifts[k] || '').trim().toLowerCase();
+        if(v === 'charlotte' || v === 'ben') delete d.shifts[k];
+      });
+    });
+    try{ persistCustomTab(); }catch(e){}
+  }
   if(!d.slots.length){
     shell.innerHTML = '<div class="empty-note">Aucun créneau. Clique sur "+ Ajouter un créneau".</div>';
     return;
@@ -2125,7 +2144,8 @@ function renderPhonePlanningGrid(){
       html += `<tr class="${isToday ? 'phone-today-row' : ''}"><td class="phone-date-cell"><div class="row-inner"><span>${ddmm} <span style="color:var(--ink-soft);font-weight:400;">${wd}</span>${isToday ? '<span class="phone-today-badge">AUJOURD\u2019HUI</span>' : ''}</span><button class="remove-x" data-daydel="${day.id}" title="Supprimer cette date">✕</button></div></td>`;
       d.slots.forEach(slot => {
         const key = day.id+'|'+slot.id;
-        const val = (d.shifts && d.shifts[key]) || '';
+        let val = (d.shifts && d.shifts[key]) || '';
+        if(phoneGone(val, day.date)) val = '';   // personne partie : case vide à partir de sa date de départ
         const c = val ? phonePersonColorByName(d, val) : null;
         const style = c ? `background:${c};color:#fff;` : '';
         html += `<td class="phone-cell" style="${style}"><input type="text" value="${escapeHtml(val)}" data-day="${day.id}" data-slot="${slot.id}" placeholder="—" list="phonePeopleList" /></td>`;
@@ -2134,7 +2154,7 @@ function renderPhonePlanningGrid(){
     });
   }
   html += '</tbody></table>';
-  html += `<datalist id="phonePeopleList">${d.people.map(p => `<option value="${escapeHtml(p.name)}">`).join('')}</datalist>`;
+  html += `<datalist id="phonePeopleList">${d.people.filter(p => !phoneGone(p.name, todayIso())).map(p => `<option value="${escapeHtml(p.name)}">`).join('')}</datalist>`;
   shell.innerHTML = html;
 
   shell.querySelectorAll('td.phone-cell input').forEach(inp => {
