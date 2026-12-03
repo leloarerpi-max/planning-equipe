@@ -177,7 +177,10 @@
 #avmodal .res .bar{height:12px;background:var(--violet);border-radius:3px}
 @keyframes avpulse{50%{box-shadow:0 0 0 6px rgba(212,165,55,.25),0 3px 18px rgba(200,55,45,.75)}}
 @media (max-width:900px){ #avent .av-grid{grid-template-columns:repeat(6,1fr)} }
-@media (max-width:640px){ #avent .av-grid{grid-template-columns:repeat(4,1fr);gap:20px 10px} #avmodal .m{flex-direction:column} #avmodal .r{border-left:none;border-top:1px solid var(--line-strong);max-height:40vh} #avmodal .t{padding:12px 16px 6px} #avmodal .acts{padding:10px 16px 12px} }
+@media (max-width:640px){ #avent .av-grid{grid-template-columns:repeat(4,1fr);gap:20px 10px} #avmodal .m{flex-direction:column} #avmodal .r{border-left:none;border-top:1px solid var(--line-strong);max-height:40vh} #avmodal .t{padding:12px 16px 6px} #avmodal .acts{padding:10px 16px 12px}
+    /* téléphone : toute la fenêtre défile d'un bloc (le planning derrière ne bouge plus) */
+    #avmodal .m{display:block;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;max-height:92vh;max-height:92dvh} #avmodal .l{display:block} #avmodal .t{overflow:visible} #avmodal .r{max-height:none;overflow:visible} }
+#avmodal{overscroll-behavior:contain;touch-action:pan-y}
 @media print{ #avent,#avmodal{display:none !important} }
 `;
   const st = document.createElement('style'); st.id = 'av-style'; st.textContent = css; document.head.appendChild(st);
@@ -319,7 +322,7 @@
 
   /* --- fenêtre de lecture / panneaux ---------------------------------------- */
   let modal = null;
-  function closeModal(){ if(modal){ modal.remove(); modal = null; } document.removeEventListener('keydown', onKey); }
+  function closeModal(){ if(modal){ modal.remove(); modal = null; } document.removeEventListener('keydown', onKey); document.documentElement.style.overflow = ''; document.body.style.overflow = ''; }
   function onKey(e){ if(e.key === 'Escape') closeModal(); }
   function showModal(inner, one){
     closeModal();
@@ -327,6 +330,7 @@
     modal.innerHTML = `<div class="m${one ? ' one' : ''}">${inner}</div>`;
     modal.addEventListener('click', e => { if(e.target === modal) closeModal(); });
     document.body.appendChild(modal);
+    document.documentElement.style.overflow = 'hidden'; document.body.style.overflow = 'hidden';   // le planning derrière ne défile plus
     document.addEventListener('keydown', onKey);
     return modal;
   }
