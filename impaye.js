@@ -29,6 +29,9 @@
     .impaye-table select{ width:100%; height:32px; border:none; background:transparent; text-align:center; text-align-last:center; font:inherit; font-weight:600; color:inherit; cursor:pointer; padding:0 2px; }
     .impaye-table select.empty{ font-weight:400; font-size:12px; color:var(--ink-soft); }
     .impaye-table select:focus{ outline:2px solid var(--violet); outline-offset:-2px; background:#fff; }
+    .impaye-prog input{ color:#8a5a12; font-weight:600; }
+    .impaye-prog input::placeholder{ font-weight:400; font-size:12px; color:var(--ink-soft); }
+    .impaye-prog.is-done input{ color:var(--ink-soft); background:transparent; }
     .impaye-first td{ background:var(--ochre-bg); }
     .impaye-status{ width:100%; height:32px; border:none; background:transparent; font:inherit; font-weight:600; letter-spacing:.3px; cursor:pointer; color:var(--ink); }
     .impaye-status:hover{ background:var(--teal-bg); }
@@ -80,6 +83,7 @@
         id: r.id,
         date: r.date || '',
         count: (r.count === '' || r.count == null) ? '' : (Number(r.count) || 0),
+        progress: (r.progress === '' || r.progress == null) ? '' : (Number(r.progress) || 0),
         done: !!r.done,
         doneBy: typeof r.doneBy === 'string' ? r.doneBy : ''
       })) };
@@ -90,6 +94,7 @@
     }
     function frDate(iso){ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${m[3]}/${m[2]}` : '(sans date)'; }
     function total(){ return impaye.rows.reduce((s, r) => s + (Number(r.count) || 0), 0); }
+    function totalProgress(){ return impaye.rows.reduce((s, r) => s + (r.done ? (Number(r.count) || 0) : (Number(r.progress) || 0)), 0); }   // « faite » = tout traité ; sinon, où on en est
     function inputFocusedInside(){
       const a = document.activeElement;
       return !!(a && card.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'SELECT'));
@@ -106,12 +111,13 @@
       dirty = false;
       let body = '';
       if(!impaye.rows.length){
-        body = `<tr class="impaye-empty"><td colspan="4">Aucune ligne. Clique sur « + Ajouter une ligne ».</td><td class="impaye-x"></td></tr>`;
+        body = `<tr class="impaye-empty"><td colspan="5">Aucune ligne. Clique sur « + Ajouter une ligne ».</td><td class="impaye-x"></td></tr>`;
       } else {
         body = impaye.rows.map((r, i) => `
           <tr data-id="${escapeHtml(r.id)}" class="${i === 0 ? 'impaye-first' : ''}">
             <td><input type="date" data-f="date" value="${escapeHtml(r.date)}" aria-label="Date"></td>
             <td><input type="number" min="0" step="1" data-f="count" value="${r.count === '' ? '' : r.count}" aria-label="Nombre"></td>
+            <td class="impaye-prog${r.done ? ' is-done' : ''}"><input type="number" min="0" step="1" data-f="progress" value="${r.done ? (r.count === '' ? '' : r.count) : (r.progress === '' ? '' : r.progress)}" placeholder="fait…" ${r.done ? 'disabled' : ''} title="Où j'en suis : nombre déjà traité (pour un fichier fait en plusieurs fois)" aria-label="Déjà traité"></td>
             <td><button class="impaye-status" data-act="toggle" title="Cliquer pour marquer FAIT / retirer">${r.done ? 'FAIT' : ''}</button></td>
             <td>${nameSelect(r)}</td>
             <td class="impaye-x"><button data-act="del" title="Supprimer cette ligne" aria-label="Supprimer">✕</button></td>
@@ -125,9 +131,9 @@
             <button class="btn-ghost" data-act="clear" title="Réservé au superviseur">Vider</button>
           </div>
         </div>
-        <table class="impaye-table"><colgroup><col style="width:33%"><col style="width:22%"><col style="width:16%"><col style="width:29%"><col style="width:26px"></colgroup><tbody>
+        <table class="impaye-table"><colgroup><col style="width:25%"><col style="width:16%"><col style="width:16%"><col style="width:14%"><col style="width:29%"><col style="width:26px"></colgroup><tbody>
           ${body}
-          <tr class="impaye-total"><td>${cfg.totalLabel}</td><td data-total>${total()}</td><td></td><td></td><td class="impaye-x"></td></tr>
+          <tr class="impaye-total"><td>${cfg.totalLabel}</td><td data-total>${total()}</td><td data-total-prog title="Total déjà traité">${totalProgress()}</td><td></td><td></td><td class="impaye-x"></td></tr>
         </tbody></table>`;
       if(focusRowId){
         const inp = card.querySelector(`tr[data-id="${CSS.escape(focusRowId)}"] input[data-f="count"]`);
@@ -137,6 +143,8 @@
     function updateTotalOnly(){
       const t = card.querySelector('[data-total]');
       if(t) t.textContent = total();
+      const tp = card.querySelector('[data-total-prog]');
+      if(tp) tp.textContent = totalProgress();
     }
     function refreshIfIdle(focusRowId){
       if(inputFocusedInside() && !focusRowId){ dirty = true; updateTotalOnly(); return; }
@@ -169,7 +177,7 @@
 
     async function addRow(){
       ensureMyName();
-      const row = { id: cryptoId(), date: todayLocalIso(), count: '', done: false, doneBy: '' };
+      const row = { id: cryptoId(), date: todayLocalIso(), count: '', progress: '', done: false, doneBy: '' };
       const ok = await mutate(d => { d.rows.push(row); }, { focusRowId: row.id });
       if(ok) logChange('a ajouté une ligne au ${cfg.log}');
     }
@@ -185,6 +193,7 @@
       const ok = await mutate(d => { const r = d.rows.find(x => x.id === id); if(r) Object.assign(r, patch); });
       if(!ok){ const cur = findLocal(id); if(cur) Object.assign(cur, oldVals); refreshIfIdle(); return; } // échec : on revient à la valeur d'avant plutôt que d'afficher une valeur non enregistrée
       if(field === 'count') logChange(`${cfg.log} : ligne du ${frDate(before.date)} → ${value === '' ? '(vide)' : value}`);
+      if(field === 'progress') logChange(`${cfg.log} : ligne du ${frDate(before.date)} → ${value === '' ? '(avancement effacé)' : value + ' déjà traité(s) sur ' + (before.count === '' ? '?' : before.count)}`);
       if(field === 'date') logChange(`${cfg.log} : date modifiée → ${frDate(value)}`);
       if(field === 'doneBy') logChange(value ? `${cfg.log} : ligne du ${frDate(before.date)} (${before.count === '' ? '—' : before.count}) faite par ${value}` : `${cfg.log} : nom retiré sur la ligne du ${frDate(before.date)}`);
     }
@@ -281,6 +290,9 @@
       if(!inp || !tr) return;
       if(inp.dataset.f === 'doneBy'){
         setField(tr.dataset.id, 'doneBy', inp.value);
+      } else if(inp.dataset.f === 'progress'){
+        const v = inp.value === '' ? '' : Math.max(0, Math.round(Number(inp.value)) || 0);
+        setField(tr.dataset.id, 'progress', v);
       } else if(inp.dataset.f === 'count'){
         const v = inp.value === '' ? '' : Math.max(0, Math.round(Number(inp.value)) || 0);
         setField(tr.dataset.id, 'count', v);
